@@ -1,0 +1,366 @@
+-- // =====================================================
+-- //    NOME DO SCRIPT: All-in-One com HIGHLIGHT ESP 2026
+-- //    CUIDADO: USO EM CONTA PRINCIPAL = RISCO ALTO DE BAN
+-- // =====================================================
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+local Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/xHeptc/Kavo-UI-Library/main/source.lua"))()
+local Window = Library.CreateLib("Pakito Menu PVP🌑", "DarkTheme")
+
+local MainTab = Window:NewTab("Combat")
+local VisualTab = Window:NewTab("Visual")
+local MoveTab = Window:NewTab("Movement")
+
+-- =============================================
+--               Configurações
+-- =============================================
+
+local Settings = {
+    Aimbot = {
+        Enabled = false,
+        TeamCheck = true,
+        VisibleCheck = true,
+        FOV = 150,
+        Smoothness = 0.12,
+        TargetPart = "Head",
+    },
+    BunnyHop = {
+        Enabled = false,
+        Speed = 0.98,
+    },
+    SpinBot = {
+        Enabled = false,
+        Speed = 4500,
+        LookDown = true,
+    },
+    ESP = {
+        Enabled = false,
+        ShowName = true,
+        ShowHealth = true,
+        TeamCheck = true,
+    }
+}
+
+-- =============================================
+--                  Aimbot FOV Circle
+-- =============================================
+
+local fovcircle = Drawing.new("Circle")
+fovcircle.Visible = false
+fovcircle.Radius = Settings.Aimbot.FOV
+fovcircle.Color = Color3.fromRGB(220, 120, 255)
+fovcircle.Thickness = 2
+fovcircle.NumSides = 64
+fovcircle.Transparency = 0.85
+fovcircle.Position = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2)
+
+RunService.RenderStepped:Connect(function()
+    fovcircle.Position = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2)
+    fovcircle.Radius = Settings.Aimbot.FOV
+    fovcircle.Visible = Settings.Aimbot.Enabled
+end)
+
+-- =============================================
+--               Função Get Closest Player
+-- =============================================
+
+local function GetClosestPlayer()
+    local closest, distance = nil, Settings.Aimbot.FOV
+
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player == LocalPlayer then continue end
+        if not player.Character or not player.Character:FindFirstChild("Humanoid") then continue end
+        if player.Character.Humanoid.Health <= 0 then continue end
+
+        if Settings.Aimbot.TeamCheck and player.Team == LocalPlayer.Team then continue end
+
+        local part = player.Character:FindFirstChild(Settings.Aimbot.TargetPart) or player.Character:FindFirstChild("Head")
+        if not part then continue end
+
+        local screenPos, onScreen = Camera:WorldToViewportPoint(part.Position)
+        if not onScreen then continue end
+
+        local mag = (Vector2.new(screenPos.X, screenPos.Y) - Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2)).Magnitude
+        if mag > distance then continue end
+
+        if Settings.Aimbot.VisibleCheck then
+            local ray = Ray.new(Camera.CFrame.Position, (part.Position - Camera.CFrame.Position).Unit * 500)
+            local hit, pos = workspace:FindPartOnRayWithIgnoreList(ray, {LocalPlayer.Character})
+            if hit and hit:IsDescendantOf(player.Character) then
+                -- visível
+            else
+                continue
+            end
+        end
+
+        closest = player
+        distance = mag
+    end
+
+    return closest
+end
+
+-- =============================================
+--                   Aimbot Loop
+-- =============================================
+
+RunService.RenderStepped:Connect(function(delta)
+    if not Settings.Aimbot.Enabled then return end
+    if not UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then return end
+
+    local target = GetClosestPlayer()
+    if not target or not target.Character then return end
+
+    local part = target.Character:FindFirstChild(Settings.Aimbot.TargetPart) or target.Character.Head
+    if not part then return end
+
+    local targetPos = Camera:WorldToViewportPoint(part.Position)
+    local currentMouse = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2)
+
+    local newPos = currentMouse + (Vector2.new(targetPos.X, targetPos.Y) - currentMouse) * Settings.Aimbot.Smoothness
+
+    mousemoverel((newPos - currentMouse).X, (newPos - currentMouse).Y)
+end)
+
+-- =============================================
+--                   Bunny Hop
+-- =============================================
+
+UserInputService.JumpRequest:Connect(function()
+    if not Settings.BunnyHop.Enabled then return end
+    if not LocalPlayer.Character or not LocalPlayer.Character:FindFirstChild("Humanoid") then return end
+
+    local hum = LocalPlayer.Character.Humanoid
+    hum:ChangeState(Enum.HumanoidStateType.Jumping)
+    task.wait()
+    hum.WalkSpeed = hum.WalkSpeed * Settings.BunnyHop.Speed
+end)
+
+-- =============================================
+--                   SpinBot
+-- =============================================
+
+spawn(function()
+    while true do
+        task.wait()
+        if not Settings.SpinBot.Enabled then continue end
+
+        if not LocalPlayer.Character or not LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then continue end
+
+        local hrp = LocalPlayer.Character.HumanoidRootPart
+        local velocity = Instance.new("BodyAngularVelocity")
+        velocity.AngularVelocity = Vector3.new(0, Settings.SpinBot.Speed, 0)
+        velocity.MaxTorque = Vector3.new(0, math.huge, 0)
+        velocity.Parent = hrp
+
+        if Settings.SpinBot.LookDown then
+            Camera.CFrame = CFrame.new(Camera.CFrame.Position) * CFrame.Angles(math.rad(-89), 0, 0)
+        end
+
+        task.wait(0.08)
+        velocity:Destroy()
+    end
+end)
+
+-- =============================================
+--              ESP com HIGHLIGHT
+-- =============================================
+
+local espObjects = {}
+
+local function CreateESP(plr)
+    if espObjects[plr] then return end
+    if plr == LocalPlayer then return end
+
+    local function addHighlight()
+        if not plr.Character then return end
+        
+        local highlight = Instance.new("Highlight")
+        highlight.Name = "ESP_Highlight"
+        highlight.FillColor = Color3.fromRGB(255, 80, 80)
+        highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+        highlight.FillTransparency = 0.4
+        highlight.OutlineTransparency = 0
+        highlight.Parent = plr.Character
+
+        local head = plr.Character:FindFirstChild("Head")
+        if head then
+            local bb = Instance.new("BillboardGui")
+            bb.Name = "ESP_Name"
+            bb.Adornee = head
+            bb.Size = UDim2.new(0, 200, 0, 60)
+            bb.StudsOffset = Vector3.new(0, 2.5, 0)
+            bb.AlwaysOnTop = true
+            bb.Parent = head
+
+            local frame = Instance.new("Frame", bb)
+            frame.Size = UDim2.new(1, 0, 1, 0)
+            frame.BackgroundTransparency = 1
+
+            local nameLabel = Instance.new("TextLabel", frame)
+            nameLabel.Size = UDim2.new(1, 0, 0.5, 0)
+            nameLabel.BackgroundTransparency = 1
+            nameLabel.TextColor3 = Color3.new(1, 1, 1)
+            nameLabel.TextStrokeTransparency = 0
+            nameLabel.TextScaled = true
+            nameLabel.Font = Enum.Font.SourceSansBold
+
+            local healthLabel = Instance.new("TextLabel", frame)
+            healthLabel.Size = UDim2.new(1, 0, 0.5, 0)
+            healthLabel.Position = UDim2.new(0, 0, 0.5, 0)
+            healthLabel.BackgroundTransparency = 1
+            healthLabel.TextColor3 = Color3.new(0, 1, 0)
+            healthLabel.TextStrokeTransparency = 0
+            healthLabel.TextScaled = true
+
+            espObjects[plr] = {
+                Highlight = highlight,
+                Billboard = bb,
+                Name = nameLabel,
+                Health = healthLabel
+            }
+        end
+    end
+
+    if plr.Character then
+        addHighlight()
+    end
+    plr.CharacterAdded:Connect(addHighlight)
+end
+
+local function UpdateESP()
+    for plr, data in pairs(espObjects) do
+        if not Settings.ESP.Enabled then
+            if data.Highlight then data.Highlight.Enabled = false end
+            if data.Billboard then data.Billboard.Enabled = false end
+            continue
+        end
+
+        if not plr.Character or not plr.Character:FindFirstChild("Humanoid") then
+            if data.Highlight then data.Highlight.Enabled = false end
+            if data.Billboard then data.Billboard.Enabled = false end
+            continue
+        end
+
+        if Settings.ESP.TeamCheck and plr.Team == LocalPlayer.Team then
+            if data.Highlight then data.Highlight.Enabled = false end
+            if data.Billboard then data.Billboard.Enabled = false end
+            continue
+        end
+
+        local hum = plr.Character.Humanoid
+        if hum.Health <= 0 then
+            if data.Highlight then data.Highlight.Enabled = false end
+            if data.Billboard then data.Billboard.Enabled = false end
+            continue
+        end
+
+        if data.Highlight then
+            data.Highlight.Adornee = plr.Character
+            data.Highlight.Enabled = true
+            
+            local healthPercent = hum.Health / hum.MaxHealth
+            if healthPercent > 0.6 then
+                data.Highlight.FillColor = Color3.fromRGB(80, 255, 80)
+            elseif healthPercent > 0.3 then
+                data.Highlight.FillColor = Color3.fromRGB(255, 255, 0)
+            else
+                data.Highlight.FillColor = Color3.fromRGB(255, 80, 80)
+            end
+        end
+
+        if data.Billboard and data.Name and data.Health then
+            data.Billboard.Adornee = plr.Character:FindFirstChild("Head")
+            data.Billboard.Enabled = true
+            
+            data.Name.Text = Settings.ESP.ShowName and plr.Name or ""
+            data.Health.Text = Settings.ESP.ShowHealth and ("HP: " .. math.floor(hum.Health)) or ""
+            data.Health.TextColor3 = hum.Health > 50 and Color3.new(0, 1, 0) or Color3.new(1, 0.4, 0)
+        end
+    end
+end
+
+for _, plr in ipairs(Players:GetPlayers()) do
+    CreateESP(plr)
+end
+Players.PlayerAdded:Connect(CreateESP)
+
+Players.PlayerRemoving:Connect(function(plr)
+    if espObjects[plr] then
+        if espObjects[plr].Highlight then espObjects[plr].Highlight:Destroy() end
+        if espObjects[plr].Billboard then espObjects[plr].Billboard:Destroy() end
+        espObjects[plr] = nil
+    end
+end)
+
+RunService.Heartbeat:Connect(UpdateESP)
+
+-- =============================================
+--            SEU NOME NO CANTO INFERIOR ESQUERDO
+-- =============================================
+
+local function CreateWatermark()
+    local ScreenGui = Instance.new("ScreenGui")
+    ScreenGui.Name = "WatermarkGui"
+    ScreenGui.ResetOnSpawn = false
+    ScreenGui.Parent = game.CoreGui
+
+    local Text = Instance.new("TextLabel")
+    Text.Name = "Watermark"
+    Text.Size = UDim2.new(0, 220, 0, 30)
+    Text.Position = UDim2.new(0, 10, 1, -10)   -- canto inferior esquerdo
+    Text.AnchorPoint = Vector2.new(0, 1)
+    Text.BackgroundTransparency = 1
+    Text.TextColor3 = Color3.fromRGB(220, 180, 255)
+    Text.TextStrokeTransparency = 0.7
+    Text.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+    Text.Font = Enum.Font.GothamBold
+    Text.TextSize = 16
+    Text.TextXAlignment = Enum.TextXAlignment.Left
+    Text.Text = "Pakito🌑 https://discord.gg/ZqUxHp2XKU"   -- ←←← ALTERE AQUI O SEU NOME
+    Text.Parent = ScreenGui
+end
+
+-- Cria o watermark uma única vez
+CreateWatermark()
+
+-- =============================================
+--                   Interface (UI)
+-- =============================================
+
+local Combat = MainTab:NewSection("Aimbot")
+Combat:NewToggle("Aimbot", "Ativa/desativa aimbot", function(v)
+    Settings.Aimbot.Enabled = v
+end)
+Combat:NewToggle("Team Check", "", function(v) Settings.Aimbot.TeamCheck = v end)
+Combat:NewToggle("Visible Check", "", function(v) Settings.Aimbot.VisibleCheck = v end)
+Combat:NewSlider("FOV", "Campo de visão", 500, 50, function(v)
+    Settings.Aimbot.FOV = v
+end)
+Combat:NewSlider("Smoothness", "Suavidade (menor = mais suave)", 100, 1, function(v)
+    Settings.Aimbot.Smoothness = v / 100
+end)
+
+local BhopSec = MoveTab:NewSection("BunnyHop")
+BhopSec:NewToggle("Bunny Hop", "", function(v) Settings.BunnyHop.Enabled = v end)
+
+local SpinSec = MoveTab:NewSection("SpinBot")
+SpinSec:NewToggle("SpinBot", "", function(v) Settings.SpinBot.Enabled = v end)
+SpinSec:NewToggle("Olhar pra baixo", "", function(v) Settings.SpinBot.LookDown = v end)
+
+local ESPSection = VisualTab:NewSection("HIGHLIGHT ESP")
+ESPSection:NewToggle("Player ESP", "Glow + Nome + HP", function(v) 
+    Settings.ESP.Enabled = v 
+end)
+ESPSection:NewToggle("Mostrar Nome", "", function(v) Settings.ESP.ShowName = v end)
+ESPSection:NewToggle("Mostrar Vida", "", function(v) Settings.ESP.ShowHealth = v end)
+ESPSection:NewToggle("Team Check", "", function(v) Settings.ESP.TeamCheck = v end)
+
+print("✅ All-in-One HIGHLIGHT ESP CARREGADO!")
+print("🎯 Aimbot: Botão Direito | 🐰 BunnyHop: Espaço | 🔄 SpinBot: Toggle")
+print("Seu nome está no canto inferior esquerdo da tela")
