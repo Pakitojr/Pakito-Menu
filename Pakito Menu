@@ -1,0 +1,291 @@
+-- Clique para Copiar Discord (separado - adicione onde quiser no seu script)
+
+local DiscordLink = "https://discord.gg/gWuE9RwMAD"  -- ← TROQUE PELO SEU LINK REAL
+
+-- Cria GUI no canto inferior esquerdo
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "CliqueParaCopiar"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = game:GetService("CoreGui")  -- ou LocalPlayer.PlayerGui
+
+local Frame = Instance.new("Frame")
+Frame.Size = UDim2.new(0, 180, 0, 36)
+Frame.Position = UDim2.new(0, 15, 1, -55)   -- canto inferior esquerdo
+Frame.BackgroundColor3 = Color3.fromRGB(25, 25, 35)
+Frame.BackgroundTransparency = 0.40
+Frame.BorderSizePixel = 0
+Frame.Parent = ScreenGui
+
+local UICorner = Instance.new("UICorner")
+UICorner.CornerRadius = UDim.new(0, 10)
+UICorner.Parent = Frame
+
+local TextButton = Instance.new("TextButton")  -- usando TextButton para facilitar clique
+TextButton.Size = UDim2.new(1, -12, 1, -8)
+TextButton.Position = UDim2.new(0, 6, 0, 4)
+TextButton.BackgroundTransparency = 1
+TextButton.Text = "Discord"
+TextButton.TextColor3 = Color3.fromRGB(120, 200, 255)
+TextButton.TextScaled = true
+TextButton.Font = Enum.Font.GothamBold
+TextButton.TextXAlignment = Enum.TextXAlignment.Center
+TextButton.Parent = Frame
+
+-- Efeito hover
+TextButton.MouseEnter:Connect(function()
+    TextButton.TextColor3 = Color3.fromRGB(180, 240, 255)
+    Frame.BackgroundTransparency = 0.25
+end)
+
+TextButton.MouseLeave:Connect(function()
+    TextButton.TextColor3 = Color3.fromRGB(120, 200, 255)
+    Frame.BackgroundTransparency = 0.40
+end)
+
+-- Quando clicar
+TextButton.MouseButton1Click:Connect(function()
+    if setclipboard then
+        setclipboard(DiscordLink)
+        -- Notificação simples (pode trocar por Rayfield se quiser)
+        game:GetService("StarterGui"):SetCore("SendNotification", {
+            Title = "Copy!",
+            Text = "discord link in CTRL+V",
+            Duration = 4,
+            Icon = "rbxassetid://4483362458"  -- ícone de check (opcional)
+        })
+    else
+        game:GetService("StarterGui"):SetCore("SendNotification", {
+            Title = "Erro",
+            Text = "Seu exploit não suporta setclipboard.\nCopie manualmente:\n" .. DiscordLink,
+            Duration = 8
+        })
+    end
+end)
+
+print("Botão 'Copiar Discord' adicionado no canto inferior esquerdo")
+-- Dark Aim & ESP | Rayfield UI | Aimbot STICKY + Hold M2 (Mouse Button 2)
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+local Window = Rayfield:CreateWindow({
+    Name = " Pakito Menu",
+    LoadingTitle = "Made By Pakito",
+    ConfigurationSaving = { Enabled = false }
+})
+
+local Settings = {
+    ESP_Enabled = true,
+    ESP_TeamCheck = true,              -- só pro ESP
+    ESP_Tracers = true,
+    ESP_Names = true,
+    Aimbot_Enabled = true,             -- toggle geral (pra não ativar sempre)
+    Aimbot_Part = "Head",              -- ou "HumanoidRootPart", "UpperTorso"
+    Aimbot_Smoothness = 0.04,          -- BAIXO = mais "cola"/sticky/snap forte (0.02~0.06 é bem grudado)
+    FOV_Radius = 180,                  -- ajuste se quiser maior alcance
+    FOV_Visible = true,
+}
+
+local MainTab = Window:CreateTab("Main")
+local ESPTab = Window:CreateTab("ESP")
+local AimbotTab = Window:CreateTab("Aimbot")
+
+MainTab:CreateLabel("Aimbot: " .. (Settings.Aimbot_Enabled and "ON" or "OFF"))
+MainTab:CreateLabel("ESP: " .. (Settings.ESP_Enabled and "ON" or "OFF"))
+
+ESPTab:CreateToggle({Name = "ESP Enabled", CurrentValue = true, Callback = function(v) Settings.ESP_Enabled = v end})
+ESPTab:CreateToggle({Name = "Team Check (no ESP)", CurrentValue = true, Callback = function(v) Settings.ESP_TeamCheck = v end})
+ESPTab:CreateToggle({Name = "Tracers", CurrentValue = true, Callback = function(v) Settings.ESP_Tracers = v end})
+ESPTab:CreateToggle({Name = "Names + HP", CurrentValue = true, Callback = function(v) Settings.ESP_Names = v end})
+
+AimbotTab:CreateToggle({
+    Name = "Aimbot Ativado (geral)",
+    CurrentValue = true,
+    Callback = function(v)
+        Settings.Aimbot_Enabled = v
+        print("[DEBUG] Aimbot geral: " .. tostring(v))
+    end,
+})
+
+AimbotTab:CreateDropdown({Name = "Aim Part", Options = {"Head", "HumanoidRootPart", "UpperTorso", "LowerTorso"}, CurrentOption = "Head", Callback = function(v) Settings.Aimbot_Part = v end})
+AimbotTab:CreateSlider({Name = "Smoothness (menor = mais cola/sticky)", Range = {0.01, 0.15}, Increment = 0.01, CurrentValue = Settings.Aimbot_Smoothness, Callback = function(v) Settings.Aimbot_Smoothness = v end})
+AimbotTab:CreateSlider({Name = "FOV Radius", Range = {80, 400}, Increment = 10, CurrentValue = Settings.FOV_Radius, Callback = function(v) Settings.FOV_Radius = v; fovCircle.Radius = v end})
+AimbotTab:CreateToggle({Name = "Show FOV Circle", CurrentValue = true, Callback = function(v) Settings.FOV_Visible = v; fovCircle.Visible = v end})
+
+-- ESP (igual anterior, sem mudanças grandes)
+local ESP_Objects = {}
+
+local function CreateESP(plr)
+    if plr == LocalPlayer then return end
+    if ESP_Objects[plr] then return end
+
+    local highlight = Instance.new("Highlight")
+    highlight.FillColor = Color3.fromRGB(255, 60, 60)
+    highlight.OutlineColor = Color3.fromRGB(255, 255, 100)
+    highlight.FillTransparency = 0.35
+    highlight.OutlineTransparency = 0
+    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    highlight.Adornee = nil
+    highlight.Parent = game.CoreGui
+
+    local tracer = Drawing.new("Line")
+    tracer.Visible = false
+    tracer.Color = Color3.fromRGB(255, 80, 80)
+    tracer.Thickness = 1.5
+    tracer.Transparency = 1
+
+    local nameTag = Drawing.new("Text")
+    nameTag.Visible = false
+    nameTag.Color = Color3.fromRGB(255, 255, 255)
+    nameTag.Outline = true
+    nameTag.OutlineColor = Color3.fromRGB(0,0,0)
+    nameTag.Size = 15
+    nameTag.Center = true
+
+    ESP_Objects[plr] = {Highlight = highlight, Tracer = tracer, Name = nameTag, Connection = nil}
+
+    local function Update()
+        if not Settings.ESP_Enabled then
+            highlight.Adornee = nil tracer.Visible = false nameTag.Visible = false return
+        end
+
+        local char = plr.Character
+        if not char then return end
+
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        local root = char:FindFirstChild("HumanoidRootPart")
+        local head = char:FindFirstChild("Head")
+        if not hum or not root or not head or hum.Health <= 0 then
+            highlight.Adornee = nil tracer.Visible = false nameTag.Visible = false return
+        end
+
+        if Settings.ESP_TeamCheck and plr.Team == LocalPlayer.Team then
+            highlight.Adornee = nil tracer.Visible = false nameTag.Visible = false return
+        end
+
+        highlight.Adornee = char
+
+        if Settings.ESP_Tracers then
+            local screenPos, onScreen = Camera:WorldToViewportPoint(root.Position)
+            tracer.From = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y - 10)
+            tracer.To = Vector2.new(screenPos.X, screenPos.Y)
+            tracer.Visible = onScreen
+        else
+            tracer.Visible = false
+        end
+
+        if Settings.ESP_Names then
+            local headPos, vis = Camera:WorldToViewportPoint(head.Position + Vector3.new(0,1.2,0))
+            nameTag.Text = string.format("%s [%d]", plr.Name, math.floor(hum.Health))
+            nameTag.Position = Vector2.new(headPos.X, headPos.Y - 20)
+            nameTag.Visible = vis
+        else
+            nameTag.Visible = false
+        end
+    end
+
+    ESP_Objects[plr].Connection = RunService.RenderStepped:Connect(Update)
+end
+
+local function RemoveESP(plr)
+    if ESP_Objects[plr] then
+        if ESP_Objects[plr].Connection then ESP_Objects[plr].Connection:Disconnect() end
+        ESP_Objects[plr].Highlight:Destroy()
+        ESP_Objects[plr].Tracer:Remove()
+        ESP_Objects[plr].Name:Remove()
+        ESP_Objects[plr] = nil
+    end
+end
+
+for _, plr in Players:GetPlayers() do task.spawn(CreateESP, plr) end
+Players.PlayerAdded:Connect(function(plr)
+    plr.CharacterAdded:Connect(function() task.wait(0.4) CreateESP(plr) end)
+end)
+Players.PlayerRemoving:Connect(RemoveESP)
+
+-- FOV Circle (central no mouse)
+local fovCircle = Drawing.new("Circle")
+fovCircle.Thickness = 2
+fovCircle.NumSides = 80
+fovCircle.Radius = Settings.FOV_Radius
+fovCircle.Filled = false
+fovCircle.Color = Color3.fromRGB(255, 150, 200)
+fovCircle.Transparency = 0.85
+fovCircle.Visible = Settings.FOV_Visible
+
+RunService.RenderStepped:Connect(function()
+    fovCircle.Position = UserInputService:GetMouseLocation()
+    fovCircle.Visible = Settings.FOV_Visible and Settings.Aimbot_Enabled
+end)
+
+-- Aimbot sticky (hold M2)
+local Aiming = false
+
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    if input.UserInputType == Enum.UserInputType.MouseButton2 then
+        Aiming = true
+        print("[AIM] M2 pressionado - aim ON")
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    if input.UserInputType == Enum.UserInputType.MouseButton2 then
+        Aiming = false
+        print("[AIM] M2 solto - aim OFF")
+    end
+end)
+
+local function GetClosestTarget()
+    local mousePos = UserInputService:GetMouseLocation()
+    local closest, minDist = nil, Settings.FOV_Radius + 1
+
+    for _, plr in Players:GetPlayers() do
+        if plr == LocalPlayer or not plr.Character then continue end
+
+        local char = plr.Character
+        local part = char:FindFirstChild(Settings.Aimbot_Part) or char:FindFirstChild("Head")
+        if not part then continue end
+
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        if not hum or hum.Health <= 0 then continue end
+
+        local screenPos, onScreen = Camera:WorldToViewportPoint(part.Position)
+        if not onScreen then continue end
+
+        local dist = (Vector2.new(screenPos.X, screenPos.Y) - mousePos).Magnitude
+        if dist < minDist then
+            minDist = dist
+            closest = part
+        end
+    end
+
+    return closest
+end
+
+RunService.RenderStepped:Connect(function(delta)
+    if not Settings.Aimbot_Enabled or not Aiming then return end
+
+    local targetPart = GetClosestTarget()
+    if targetPart then
+        print("[AIMBOT STICKY] Lock em: " .. targetPart:GetFullName())
+
+        local targetCFrame = CFrame.new(Camera.CFrame.Position, targetPart.Position)
+        
+        -- Smoothness baixo + compensação delta = bem "cola"
+        local alpha = math.clamp(1 - math.pow(Settings.Aimbot_Smoothness, delta * 60), 0, 1)
+        Camera.CFrame = Camera.CFrame:Lerp(targetCFrame, alpha)
+    end
+end)
+
+print("Loaded - Aimbot STICKY no M2 (segure botão direito). Veja console F9.")
+Rayfield:Notify({
+    Title = "Sticky M2 Aimbot",
+    Content = "Segure M2 (botão direito) pra grudar no alvo mais próximo. Ajuste smoothness pra mais/menos cola.",
+    Duration = 7
+})
